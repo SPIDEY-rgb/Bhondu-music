@@ -1,0 +1,99 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated listener profile stored privately under users/{userId}.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "Display name shown in rooms and chat." },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "MusicRoom": {
+      "title": "MusicRoom",
+      "description": "Collaborative real-time synced audio listening room where all joined members can control playback and queue.",
+      "type": "object",
+      "properties": {
+        "roomCode": { "type": "string", "description": "6-character uppercase room invite code matching document ID." },
+        "name": { "type": "string", "description": "Room display title." },
+        "vibe": { "type": "string", "description": "Room music mood or genre tag." },
+        "hostUid": { "type": "string", "description": "Creator Firebase UID." },
+        "hostName": { "type": "string", "description": "Creator display name." },
+        "memberUids": { "type": "array", "description": "List of joined member UIDs (max 30)." },
+        "memberNames": { "type": "object", "description": "Map of member UID to display name (max 30)." },
+        "currentTrackId": { "type": "string", "description": "Currently loaded track identifier (empty if none)." },
+        "currentTrackTitle": { "type": "string", "description": "Current track title." },
+        "currentTrackArtist": { "type": "string", "description": "Current track artist." },
+        "currentTrackArtworkUrl": { "type": "string", "description": "Current track cover art URL." },
+        "currentTrackStreamUrl": { "type": "string", "description": "Current track direct audio stream URL." },
+        "currentTrackDurationMs": { "type": "integer", "description": "Current track duration in milliseconds." },
+        "playbackStatus": { "type": "string", "enum": ["playing", "paused"], "description": "Current playback state." },
+        "positionAtAnchorMs": { "type": "integer", "description": "Track playback position in ms at anchor time." },
+        "playbackAnchorServerTime": { "type": "string", "format": "date-time", "description": "Server timestamp when positionAtAnchorMs was recorded." },
+        "playbackRevision": { "type": "integer", "description": "Monotonic revision incremented on playback commands." },
+        "updatedByUid": { "type": "string", "description": "UID of member who performed last playback/queue change." },
+        "updatedByName": { "type": "string", "description": "Display name of member who performed last change." },
+        "queue": { "type": "array", "description": "Bounded list (max 25) of queued track maps." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last update." }
+      },
+      "required": [
+        "roomCode",
+        "name",
+        "vibe",
+        "hostUid",
+        "hostName",
+        "memberUids",
+        "memberNames",
+        "currentTrackId",
+        "currentTrackTitle",
+        "currentTrackArtist",
+        "currentTrackArtworkUrl",
+        "currentTrackStreamUrl",
+        "currentTrackDurationMs",
+        "playbackStatus",
+        "positionAtAnchorMs",
+        "playbackAnchorServerTime",
+        "playbackRevision",
+        "updatedByUid",
+        "updatedByName",
+        "queue",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Real-time chat message or playback event inside a music room.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "description": "Parent room ID." },
+        "senderUid": { "type": "string", "description": "Author UID." },
+        "senderName": { "type": "string", "description": "Author display name." },
+        "text": { "type": "string", "description": "Message body." },
+        "messageType": { "type": "string", "enum": ["chat", "system"], "description": "chat for user text, system for playback announcements." },
+        "memberUids": { "type": "array", "description": "Denormalized room member UIDs for rule-enforced list queries." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of message creation." }
+      },
+      "required": ["roomId", "senderUid", "senderName", "text", "messageType", "memberUids", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile documents isolated per authenticated UID."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/MusicRoom" },
+      "description": "Shared music listening rooms synced in real time across members."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Live chat and playback activity stream inside a music room."
+    }
+  }
+}

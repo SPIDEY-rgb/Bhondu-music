@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Bhondu Music</string>
+    <string name="tagline_subtitle">Listen together in real-time sync. Ad-free forever.</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="create_room">Create Room</string>
+    <string name="join_room">Join with Code</string>
+    <string name="search_music_hint">Search songs, artists, moods…</string>
+    <string name="chat_input_hint">Message the room…</string>
+    <string name="no_track_playing">No song playing yet</string>
+    <string name="pick_song_prompt">Search a song to start the room vibe</string>
+    <string name="error_generic">Something went wrong. Please try again.</string>
+</resources>

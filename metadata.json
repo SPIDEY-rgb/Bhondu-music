@@ -1,0 +1,6 @@
+{
+  "name": "Bhondu Music",
+  "description": "Listen to music together in real-time synced rooms with live chat, shared playback controls, and ad-free audio search.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

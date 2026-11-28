@@ -1,0 +1,199 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMusicRoom(data, roomId) {
+      return data.roomCode is string &&
+             data.roomCode == roomId &&
+             isValidRoomCode(data.roomCode) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 50 &&
+             data.vibe is string && data.vibe.size() >= 1 && data.vibe.size() <= 30 &&
+             data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60 &&
+             data.memberUids is list &&
+             data.memberUids.size() >= 1 && data.memberUids.size() <= 30 &&
+             data.memberUids[0] is string &&
+             data.memberNames is map && data.memberNames.size() <= 30 &&
+             data.currentTrackId is string && data.currentTrackId.size() <= 128 &&
+             data.currentTrackTitle is string && data.currentTrackTitle.size() <= 150 &&
+             data.currentTrackArtist is string && data.currentTrackArtist.size() <= 120 &&
+             data.currentTrackArtworkUrl is string && data.currentTrackArtworkUrl.size() <= 600 &&
+             data.currentTrackStreamUrl is string && data.currentTrackStreamUrl.size() <= 600 &&
+             data.currentTrackDurationMs is int && data.currentTrackDurationMs >= 0 && data.currentTrackDurationMs <= 36000000 &&
+             data.playbackStatus in ['playing', 'paused'] &&
+             data.positionAtAnchorMs is int && data.positionAtAnchorMs >= 0 && data.positionAtAnchorMs <= 36000000 &&
+             data.playbackAnchorServerTime is timestamp && data.playbackAnchorServerTime <= request.time &&
+             data.playbackRevision is int && data.playbackRevision >= 0 &&
+             data.updatedByUid is string && data.updatedByUid.size() >= 1 && data.updatedByUid.size() <= 128 &&
+             data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 60 &&
+             data.queue is list && data.queue.size() <= 25 &&
+             (data.queue.size() == 0 || data.queue[0] is map) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChatMessage(data, roomId) {
+      return data.roomId is string && data.roomId == roomId &&
+             data.senderUid is string && data.senderUid == request.auth.uid &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+             data.messageType in ['chat', 'system'] &&
+             data.memberUids is list &&
+             data.memberUids.size() >= 1 && data.memberUids.size() <= 30 &&
+             data.memberUids[0] is string &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'photoUrl', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /rooms/{roomId} {
+      // Single-room lookup by exact 6-char room code is permitted for signed-in users so they can join by code;
+      // list queries are strictly restricted to rooms where the user is already a member.
+      allow get: if isSignedIn() && isValidRoomCode(roomId);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+      allow create: if isSignedIn() &&
+                       isValidRoomCode(roomId) &&
+                       incoming().hostUid == request.auth.uid &&
+                       incoming().updatedByUid == request.auth.uid &&
+                       request.auth.uid in incoming().memberUids &&
+                       incoming().keys().hasAll([
+                         'roomCode', 'name', 'vibe', 'hostUid', 'hostName',
+                         'memberUids', 'memberNames', 'currentTrackId', 'currentTrackTitle',
+                         'currentTrackArtist', 'currentTrackArtworkUrl', 'currentTrackStreamUrl',
+                         'currentTrackDurationMs', 'playbackStatus', 'positionAtAnchorMs',
+                         'playbackAnchorServerTime', 'playbackRevision', 'updatedByUid',
+                         'updatedByName', 'queue', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'roomCode', 'name', 'vibe', 'hostUid', 'hostName',
+                         'memberUids', 'memberNames', 'currentTrackId', 'currentTrackTitle',
+                         'currentTrackArtist', 'currentTrackArtworkUrl', 'currentTrackStreamUrl',
+                         'currentTrackDurationMs', 'playbackStatus', 'positionAtAnchorMs',
+                         'playbackAnchorServerTime', 'playbackRevision', 'updatedByUid',
+                         'updatedByName', 'queue', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidMusicRoom(incoming(), roomId);
+
+      allow update: if isSignedIn() &&
+                       isValidRoomCode(roomId) &&
+                       isValidMusicRoom(incoming(), roomId) &&
+                       incoming().roomCode == existing().roomCode &&
+                       incoming().hostUid == existing().hostUid &&
+                       incoming().hostName == existing().hostName &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Join room by code (adds self to memberUids & memberNames)
+                         (
+                           !(request.auth.uid in existing().memberUids) &&
+                           request.auth.uid in incoming().memberUids &&
+                           incoming().memberUids.hasAll(existing().memberUids) &&
+                           incoming().memberUids.size() == existing().memberUids.size() + 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberNames', 'updatedAt'])
+                         ) ||
+                         // Action 2: Leave room (removes self from memberUids & memberNames)
+                         (
+                           request.auth.uid in existing().memberUids &&
+                           !(request.auth.uid in incoming().memberUids) &&
+                           existing().memberUids.hasAll(incoming().memberUids) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'memberNames', 'updatedAt'])
+                         ) ||
+                         // Action 3: Collaborative playback & queue control (any member can play, pause, seek, change song, or edit queue)
+                         (
+                           request.auth.uid in existing().memberUids &&
+                           incoming().updatedByUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'currentTrackId', 'currentTrackTitle', 'currentTrackArtist',
+                             'currentTrackArtworkUrl', 'currentTrackStreamUrl', 'currentTrackDurationMs',
+                             'playbackStatus', 'positionAtAnchorMs', 'playbackAnchorServerTime',
+                             'playbackRevision', 'updatedByUid', 'updatedByName', 'queue', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 4: Host updates room title or vibe
+                         (
+                           request.auth.uid == existing().hostUid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'vibe', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidRoomCode(roomId) && existing().hostUid == request.auth.uid;
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() && isValidRoomCode(roomId) && isValidId(messageId) &&
+                      request.auth.uid in existing().memberUids;
+        allow list: if isSignedIn() && request.auth.uid in resource.data.memberUids;
+
+        allow create: if isSignedIn() &&
+                         isValidRoomCode(roomId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll([
+                           'roomId', 'senderUid', 'senderName', 'text', 'messageType', 'memberUids', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'roomId', 'senderUid', 'senderName', 'text', 'messageType', 'memberUids', 'createdAt'
+                         ]) &&
+                         isValidChatMessage(incoming(), roomId) &&
+                         request.auth.uid in incoming().memberUids &&
+                         exists(/databases/$(database)/documents/rooms/$(roomId)) &&
+                         request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberUids;
+
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidRoomCode(roomId) && isValidId(messageId) &&
+                         existing().senderUid == request.auth.uid;
+      }
+    }
+  }
+}
